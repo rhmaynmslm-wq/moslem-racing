@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>بازی رانندگی</title><link rel="manifest" href="./manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:white;font-family:Tahoma,Arial;overflow:hidden;touch-action:none}
+#wrap{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;gap:8px}
+header{width:min(100%,520px);display:flex;justify-content:space-between;align-items:center;font-weight:bold}
+.pill{background:#1e293b;border:1px solid #334155;padding:8px 13px;border-radius:14px}
+canvas{width:min(96vw,460px);height:min(68vh,680px);border:3px solid #475569;border-radius:18px;background:#246b38;display:block}
+#controls{width:min(96vw,460px);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.group{display:flex;gap:9px}
+button{border:0;border-radius:15px;background:#2563eb;color:white;font-size:18px;font-weight:bold;padding:16px 18px;min-width:66px;box-shadow:0 4px 0 #153e91;touch-action:none}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #153e91}
+#gas{background:#16a34a;box-shadow:0 4px 0 #11632e}#brake{background:#dc2626;box-shadow:0 4px 0 #851818}
+.overlay{position:fixed;inset:0;background:#07101ddd;display:flex;align-items:center;justify-content:center;padding:20px}
+.panel{width:min(90vw,390px);background:#172337;border:1px solid #3b4d68;border-radius:22px;padding:24px;text-align:center;box-shadow:0 20px 70px #0008}
+.panel h1{margin-top:0;font-size:27px}.panel p{line-height:1.9;color:#d4deeb}.panel button{width:100%;margin-top:12px}
+.small{font-size:12px;color:#aab8ca}
+@media(max-height:650px){canvas{height:58vh}button{padding:12px;min-width:58px}}
+</style></head>
+<body><div id="wrap">
+<header><div class="pill">🏁 رانندگی سریع</div><div class="pill">امتیاز: <span id="score">۰</span></div><div class="pill">رکورد: <span id="best">۰</span></div></header>
+<canvas id="game" width="420" height="700"></canvas>
+<div id="controls">
+<div class="group"><button id="left">◀</button><button id="right">▶</button></div>
+<div class="group"><button id="brake">ترمز</button><button id="gas">گاز</button></div>
+</div><div class="small">با دکمه‌ها ماشین را هدایت کن و از خودروها دوری کن.</div></div>
+<div class="overlay" id="start"><div class="panel"><h1>🚗 بازی رانندگی</h1><p>به جاده خوش آمدی! از ماشین‌های دیگر دوری کن و رکوردت را بالا ببر.</p><button id="startBtn" onclick="startGame()">شروع بازی</button><div class="small">کنترل لمسی • مناسب گوشی</div></div></div>
+<div class="overlay" id="over" style="display:none"><div class="panel"><h1>💥 بازی تمام شد!</h1><p>امتیاز تو: <b id="final">۰</b></p><button id="again" onclick="startGame()">دوباره بازی کن</button></div></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d'),W=c.width,H=c.height;
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+let best=0;try{best=+(localStorage.getItem('driveBest')||0)}catch(e){}bestEl.textContent=best.toLocaleString('fa-IR');
+let running=false,score=0,speed=5,playerX=210,traffic=[],roadOffset=0,spawn=0,keys={left:false,right:false,gas:false,brake:false},last=0;
+const lanes=[125,210,295];
+function fa(n){return Math.floor(n).toLocaleString('fa-IR')}
+function car(x,y,color,player=false){ctx.fillStyle='#111827';ctx.fillRect(x-19,y+8,38,57);ctx.fillStyle=color;ctx.beginPath();if(ctx.roundRect){ctx.roundRect(x-17,y,34,58,8)}else{ctx.rect(x-17,y,34,58)}ctx.fill();ctx.fillStyle='#b9e5ff';ctx.fillRect(x-11,y+8,22,14);ctx.fillStyle='#273449';ctx.fillRect(x-12,y+29,24,14);ctx.fillStyle='#fde68a';ctx.fillRect(x-13,y+3,7,5);ctx.fillRect(x+6,y+3,7,5);ctx.fillStyle='#ef4444';ctx.fillRect(x-13,y+51,7,4);ctx.fillRect(x+6,y+51,7,4);if(player){ctx.fillStyle='#fff';ctx.fillRect(x-3,y+42,6,3)}}
+function draw(){
+ctx.clearRect(0,0,W,H);ctx.fillStyle='#287a3b';ctx.fillRect(0,0,W,H);
+ctx.fillStyle='#4b5563';ctx.fillRect(65,0,290,H);
+ctx.fillStyle='#f8fafc';ctx.fillRect(62,0,5,H);ctx.fillRect(353,0,5,H);
+ctx.fillStyle='#facc15';for(let y=-70+(roadOffset%90);y<H;y+=90)ctx.fillRect(156,y,5,48),ctx.fillRect(260,y,5,48);
+ctx.fillStyle='#166534';for(let y=20;y<H;y+=120){ctx.beginPath();ctx.arc(25,y,13,0,7);ctx.fill();ctx.beginPath();ctx.arc(390,y+45,15,0,7);ctx.fill()}
+traffic.forEach(t=>car(t.x,t.y,t.color));car(playerX,590,'#06b6d4',true);
+}
+function reset(){score=0;speed=5;playerX=210;traffic=[];spawn=0;roadOffset=0;running=true;document.getElementById('start').style.display='none';document.getElementById('over').style.display='none';last=performance.now();requestAnimationFrame(loop)}
+function end(){running=false;best=Math.max(best,Math.floor(score));try{localStorage.setItem('driveBest',best)}catch(e){}bestEl.textContent=fa(best);document.getElementById('final').textContent=fa(score);document.getElementById('over').style.display='flex'}
+function loop(ts){if(!running)return;let dt=Math.min((ts-last)/16.67,2);last=ts;
+speed=Math.min(11,5+score/500);let move=(keys.gas?1.5:0)-(keys.brake?1.8:0);let v=Math.max(2.2,speed+move);
+if(keys.left)playerX-=5.5*dt;if(keys.right)playerX+=5.5*dt;playerX=Math.max(87,Math.min(333,playerX));
+roadOffset+=v*dt;spawn+=dt;if(spawn>Math.max(28,66-score/80)){spawn=0;let lane=lanes[Math.floor(Math.random()*3)];traffic.push({x:lane,y:-75,color:['#f97316','#a855f7','#eab308','#ef4444'][Math.floor(Math.random()*4)]})}
+traffic.forEach(t=>t.y+=v*dt);traffic=traffic.filter(t=>t.y<H+80);
+for(const t of traffic){if(Math.abs(t.x-playerX)<31 && t.y>535 && t.y<650){end();return}}
+score+=v*dt*.22;scoreEl.textContent=fa(score);draw();requestAnimationFrame(loop)}
+function bind(id,k){let b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))}
+bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key==='ArrowUp'||e.key==='w')keys.gas=true;if(e.key==='ArrowDown'||e.key==='s')keys.brake=true});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key==='ArrowUp'||e.key==='w')keys.gas=false;if(e.key==='ArrowDown'||e.key==='s')keys.brake=false});
+window.startGame=reset;document.getElementById('startBtn').addEventListener('click',reset);document.getElementById('again').addEventListener('click',reset);draw();
+</script></body></html>
